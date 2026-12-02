@@ -61,6 +61,18 @@ persistent state
 - anchor
 - solana playground
 
+## build and test
+
+`lib.rs` builds as a normal crate (see `Cargo.toml`; `init_if_needed` needs anchor's `init-if-needed` feature). the tests check the account-space arithmetic explained below: `Favorites::INIT_SPACE` is 336 bytes, and the largest allowed favorites (50-character color, five 50-character hobbies) serialize to exactly that, plus the 8-byte discriminator.
+
+```bash
+cargo test
+# no local rust toolchain? run it in docker:
+docker run --rm -v "$PWD":/work -w /work rust:1.91 cargo test
+```
+
+to deploy, paste `lib.rs` into [solana playground](https://beta.solpg.io) or drop it into an anchor workspace's `programs/favorites/src/`.
+
 ## program id
 
 every solana program has a unique program id.
@@ -232,11 +244,15 @@ and:
 
 ```rust
 msg!(
-    "User: {user_public_key} favorite number is {number},
-    favorite color is {color}
-    and favorite hobbies are {hobbies:?}"
+    "User: {} favorite number is {}, favorite color is {} and favorite hobbies are {:?}",
+    user_public_key,
+    number,
+    color,
+    hobbies
 );
 ```
+
+the values are passed as arguments on purpose. `msg!` with a single string logs it exactly as written, without formatting, so `msg!("User: {user_public_key}")` would print the braces literally instead of the key.
 
 `msg!` writes messages to the solana program logs.
 
@@ -245,7 +261,7 @@ this is mainly useful for debugging and seeing what happened while a transaction
 the `:?` in:
 
 ```text
-{hobbies:?}
+{:?}
 ```
 
 uses rust's debug formatting.
@@ -1187,9 +1203,11 @@ pub mod favorites {
         let user_public_key = context.accounts.user.key();
 
         msg!(
-            "User: {user_public_key} favorite number is {number},
-            favorite color is {color}
-            and favorite hobbies are {hobbies:?}"
+            "User: {} favorite number is {}, favorite color is {} and favorite hobbies are {:?}",
+            user_public_key,
+            number,
+            color,
+            hobbies
         );
 
         context.accounts.favorites.set_inner(Favorites {

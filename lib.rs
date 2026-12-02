@@ -16,14 +16,17 @@ pub mod favorites {
         number: u64,
         color: String,
         hobbies: Vec<String>,
-    ) -> Return<()> {
+    ) -> Result<()> {
         msg!("Greetings from {}", context.program_id);
         let user_public_key = context.accounts.user.key();
 
+        // msg! only formats when it gets arguments; a lone string is logged as-is, braces and all
         msg!(
-            "User: {user_public_key's} favorite number is {number},
-        favorite color is {color}
-        and favorite hobbies are {hobbies:?} "
+            "User: {} favorite number is {}, favorite color is {} and favorite hobbies are {:?}",
+            user_public_key,
+            number,
+            color,
+            hobbies
         ); //:? expands the values in a vector
 
         //write the info into the favorites account provided
@@ -51,7 +54,7 @@ pub struct Favorites {
 }
 
 //using a signer program tells that the info will be lifetime for the solana account info object
-#[derive(accounts)] //so that anchor knows to derive account info
+#[derive(Accounts)] //so that anchor knows to derive account info
 pub struct SetFavorites<'info> {
     #[account(mut)] //settting the signer to mutable
     pub user: Signer<'info>,
@@ -60,10 +63,34 @@ pub struct SetFavorites<'info> {
         init_if_needed, //says make the favorites account if it doesn't exist
         payer = user,
         space = ANCHOR_DISCRIMINATOR_SIZE + Favorites::INIT_SPACE,
-        seeds = [b"favorites", user.key().as_ref()] //seeds is a PDA (program derived address)
+        seeds = [b"favorites", user.key().as_ref()], //seeds is a PDA (program derived address)
         bump
     )]
     pub favorites: Account<'info, Favorites>,
 
     pub system_program: Program<'info, System>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn init_space_matches_the_max_len_limits() {
+        // u64 + (4-byte length + 50 bytes) + (4-byte count + 5 hobbies of (4-byte length + 50 bytes))
+        assert_eq!(Favorites::INIT_SPACE, 8 + (4 + 50) + (4 + 5 * (4 + 50)));
+    }
+
+    #[test]
+    fn the_largest_allowed_favorites_fit_in_the_account() {
+        let largest = Favorites {
+            number: u64::MAX,
+            color: "c".repeat(50),
+            hobbies: vec!["h".repeat(50); 5],
+        };
+        let bytes = largest.try_to_vec().unwrap();
+        assert_eq!(bytes.len(), Favorites::INIT_SPACE);
+        // the account also holds the 8-byte discriminator in front of the data
+        assert_eq!(ANCHOR_DISCRIMINATOR_SIZE + bytes.len(), 344);
+    }
 }
